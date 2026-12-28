@@ -1,0 +1,46 @@
+name: JOSS paper
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'paper/**'
+      - '.github/workflows/joss-paper.yml'
+  pull_request:
+    paths:
+      - 'paper/**'
+      - '.github/workflows/joss-paper.yml'
+permissions:
+  contents: read
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: openjournals/openjournals-draft-action@master
+        with:
+          journal: joss
+          paper-path: paper/paper.md
+      - name: Verify the generated PDF
+        run: |
+          test -s paper/paper.pdf
+          test "$(head -c 5 paper/paper.pdf)" = '%PDF-'
+          tail -c 1024 paper/paper.pdf | grep -a -q '%%EOF'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: JOSS-draft
+          path: paper/paper.pdf
+          if-no-files-found: error
+  reproduce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check the published wheel and reproduce the table
+        working-directory: paper/validation
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
+          python -I check.py > actual.txt
+          diff -u results.txt actual.txt
+          git diff --exit-code -- cases.csv
